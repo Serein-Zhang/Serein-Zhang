@@ -38,6 +38,14 @@
 
 **[think3](https://github.com/Serein-Zhang/think3)** —— 给各类智能体使用的复盘与纠偏 Skill：帮助智能体回看交代、核对手头证据，并将必要改进落实到接下来的做法。
 
+### 影视 · Film
+
+School of Visual Arts 电影专业在读（2024 起），纽约。
+
+- **调色** —— DaVinci Resolve，SDR 与 HDR，Dolby Vision 母版
+- **摄影** —— Sony FX3、α7R V、RED KOMODO；稳定器与跟焦
+- **直播** —— ATEM 多机位切换；曾在广东广播电视台实习
+
 ### 社区贡献 · Contributions
 
 - [can1357/oh-my-pi #22181](https://github.com/can1357/oh-my-pi/pull/22181)（已合并）：修复 Dock 中嵌套子代理的树状显示。
