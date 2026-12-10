@@ -42,6 +42,7 @@
 
 School of Visual Arts 电影专业在读（2024 起），纽约。
 
+- **声音** —— 现场录音、Pro Tools 后期、Dolby Atmos
 - **调色** —— DaVinci Resolve，SDR 与 HDR，Dolby Vision 母版
 - **摄影** —— Sony FX3、α7R V、RED KOMODO；稳定器与跟焦
 - **直播** —— ATEM 多机位切换；曾在广东广播电视台实习
