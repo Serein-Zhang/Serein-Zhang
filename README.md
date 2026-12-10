@@ -1,6 +1,7 @@
 # Serein Zhang
 
-我开发 macOS 原生工具、自动化 Pro Tools 音频后期流程的 MCP 工具，以及供 AI 智能体使用的复盘与纠偏 Skill。
+一只影视人
+开发 macOS 原生工具、自动化 Pro Tools 音频后期流程的 MCP 工具，以及供 AI 智能体使用的复盘与纠偏 Skill。
 
 I build native macOS tools, MCP tools that automate Pro Tools audio post-production workflows, and a review-and-correction Skill for AI agents.
 
