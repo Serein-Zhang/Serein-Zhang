@@ -4,8 +4,8 @@
 用法：python3 tools/build_assets.py
 输出：assets/hero-{light,dark}.svg、assets/card-<项目>-{light,dark}.svg
 
-卡片是半透明的玻璃：没有不透明底色，直接透出 GitHub 页面的背景色；
-玻璃下面有缓慢漂移的环境光，卡片底部向页面投下一圈光晕（亮色下是阴影）。
+卡片是半透明的玻璃：没有不透明底色，也没有描边，四周羽化，
+GitHub 页面的背景色逐渐过渡到玻璃里；玻璃下面有缓慢漂移的环境光。
 只用系统字体，不引用外部资源，不用滤镜。改文案或配色后重新运行即可。
 """
 from __future__ import annotations
@@ -35,7 +35,7 @@ THEMES = {
     ),
 }
 
-TOP, BOTTOM = 6, 30      # 卡片上下留出的透明边：给底部光晕和阴影用
+TOP, BOTTOM = 0, 0       # 卡片上下额外留出的透明边
 
 
 def f(x: float) -> str:
@@ -75,33 +75,50 @@ def arc(cx: float, cy: float, r: float, a0: float, a1: float) -> str:
 
 # ---------------------------------------------------------------- 玻璃
 
-def glass(t: dict, W: int, H: int, rx: int, glows: tuple, under: str) -> tuple[str, str, str]:
-    """一块玻璃卡片。返回 (defs, css, 图形)。
+def _ramp(lo: float, hi: float, rising: bool) -> str:
+    """蒙版用的渐变色标：在 lo 到 hi 之间平滑地从透明过渡到不透明（或反过来）。"""
+    steps = ((0, 0), (.25, .16), (.5, .5), (.75, .84), (1, 1))
+    out = []
+    for k, v in steps:
+        out.append(f'<stop offset="{lo + (hi - lo) * k:.4f}" stop-color="#fff" stop-opacity="{v if rising else 1 - v}"/>')
+    return "".join(out)
 
+
+def glass(t: dict, W: int, H: int, R: int, F: int, glows: tuple) -> tuple[str, str, str]:
+    """一块没有描边的玻璃：四周用蒙版羽化，页面背景逐渐过渡到玻璃里。返回 (defs, css, 图形)。
+
+    R：圆角半径；F：羽化宽度（F <= R，且 H >= 2R）。
     glows：((颜色, cx, cy, r, 漂移dx, 漂移dy, 秒), ...)，是玻璃下面的环境光。
-    under：卡片底部投向页面的光晕颜色。
     """
     dark = t["mode"] == "dark"
-    defs = [f'<clipPath id="card"><rect width="{W}" height="{H}" rx="{rx}"/></clipPath>']
     css, shapes = [], []
 
-    # 底部投向页面的光：暗色下是项目颜色的光晕，亮色下是带一点颜色的阴影。
-    defs.append(f'<radialGradient id="under"><stop offset="0" stop-color="{under}" stop-opacity="{t["under"]}"/>'
-                f'<stop offset="1" stop-color="{under}" stop-opacity="0"/></radialGradient>')
-    shapes.append(f'<ellipse cx="{W / 2:.0f}" cy="{H - 4}" rx="{W * 0.40:.0f}" ry="{BOTTOM + 2}" fill="url(#under)"/>')
-    if not dark:
-        defs.append('<radialGradient id="shade"><stop offset="0" stop-color="#10131a" stop-opacity=".16"/>'
-                    '<stop offset="1" stop-color="#10131a" stop-opacity="0"/></radialGradient>')
-        shapes.append(f'<ellipse cx="{W / 2:.0f}" cy="{H - 6}" rx="{W * 0.46:.0f}" ry="{BOTTOM - 6}" fill="url(#shade)"/>')
+    # 羽化蒙版：九宫格。四条边用线性渐变，四个角用径向渐变，中间全不透明，不用滤镜。
+    e = F / R
+    defs = [
+        f'<linearGradient id="mt" x1="0" y1="0" x2="0" y2="1">{_ramp(0, e, True)}</linearGradient>',
+        f'<linearGradient id="mb" x1="0" y1="0" x2="0" y2="1">{_ramp(1 - e, 1, False)}</linearGradient>',
+        f'<linearGradient id="ml" x1="0" y1="0" x2="1" y2="0">{_ramp(0, e, True)}</linearGradient>',
+        f'<linearGradient id="mr" x1="0" y1="0" x2="1" y2="0">{_ramp(1 - e, 1, False)}</linearGradient>',
+    ]
+    for name, cx, cy in (("ctl", 1, 1), ("ctr", 0, 1), ("cbl", 1, 0), ("cbr", 0, 0)):
+        defs.append(f'<radialGradient id="{name}" cx="{cx}" cy="{cy}" r="1">{_ramp(1 - e, 1, False)}</radialGradient>')
+    defs.append(
+        f'<mask id="soft" maskUnits="userSpaceOnUse" x="0" y="0" width="{W}" height="{H}">'
+        f'<rect x="{R}" y="{R}" width="{W - 2 * R}" height="{H - 2 * R}" fill="#fff"/>'
+        f'<rect x="{R}" y="0" width="{W - 2 * R}" height="{R}" fill="url(#mt)"/>'
+        f'<rect x="{R}" y="{H - R}" width="{W - 2 * R}" height="{R}" fill="url(#mb)"/>'
+        f'<rect x="0" y="{R}" width="{R}" height="{H - 2 * R}" fill="url(#ml)"/>'
+        f'<rect x="{W - R}" y="{R}" width="{R}" height="{H - 2 * R}" fill="url(#mr)"/>'
+        f'<rect x="0" y="0" width="{R}" height="{R}" fill="url(#ctl)"/>'
+        f'<rect x="{W - R}" y="0" width="{R}" height="{R}" fill="url(#ctr)"/>'
+        f'<rect x="0" y="{H - R}" width="{R}" height="{R}" fill="url(#cbl)"/>'
+        f'<rect x="{W - R}" y="{H - R}" width="{R}" height="{R}" fill="url(#cbr)"/></mask>')
 
-    shapes.append('<g clip-path="url(#card)">')
-    # 亮色页面是纯白：先盖住阴影，再铺一层很淡的灰让玻璃和页面分得开。
-    # 暗色下只压一层半透明的深色挡住底部光晕，其余直接透出页面。
+    shapes.append('<g mask="url(#soft)">')
+    # 亮色页面是纯白：铺一层很淡的灰，让玻璃和页面分得开。暗色下靠下面那层半透明白。
     if not dark:
-        shapes.append(f'<rect width="{W}" height="{H}" fill="#ffffff"/>'
-                      f'<rect width="{W}" height="{H}" fill="#10131a" fill-opacity=".028"/>')
-    else:
-        shapes.append(f'<rect width="{W}" height="{H}" fill="#0d1117" fill-opacity=".55"/>')
+        shapes.append(f'<rect width="{W}" height="{H}" fill="#10131a" fill-opacity=".04"/>')
 
     # 环境光：径向渐变的圆，缓慢来回漂移。
     for i, (color, cx, cy, r, dx, dy, secs) in enumerate(glows):
@@ -113,7 +130,7 @@ def glass(t: dict, W: int, H: int, rx: int, glows: tuple, under: str) -> tuple[s
         shapes.append(f'<circle class="g{i}" cx="{cx}" cy="{cy}" r="{r}" fill="url(#g{i})"/>')
 
     # 玻璃本体：斜向的半透明白，左上角一片柔光。
-    a, b, c = (.085, .022, .05) if dark else (.62, .30, .46)
+    a, b, c = (.10, .035, .065) if dark else (.62, .30, .46)
     defs.append('<linearGradient id="pane" x1="0" y1="0" x2="1" y2="1">'
                 f'<stop offset="0" stop-color="#fff" stop-opacity="{a}"/>'
                 f'<stop offset=".45" stop-color="#fff" stop-opacity="{b}"/>'
@@ -123,18 +140,6 @@ def glass(t: dict, W: int, H: int, rx: int, glows: tuple, under: str) -> tuple[s
                 '<stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient>')
     shapes.append(f'<rect width="{W}" height="{H}" fill="url(#pane)"/><rect width="{W}" height="{H}" fill="url(#sheen)"/>')
     shapes.append('</g>')
-
-    # 边缘：上沿一道高光，往下变淡，底边再亮一点。
-    if dark:
-        stops = ((0, "#fff", .46), (.14, "#fff", .13), (.72, "#fff", .06), (1, "#fff", .17))
-    else:
-        stops = ((0, "#10131a", .07), (.6, "#10131a", .10), (1, "#10131a", .16))
-    defs.append('<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">' + "".join(
-        f'<stop offset="{o}" stop-color="{col}" stop-opacity="{op}"/>' for o, col, op in stops) + '</linearGradient>')
-    shapes.append(f'<rect x=".6" y=".6" width="{W - 1.2}" height="{H - 1.2}" rx="{rx - .6}" fill="none" '
-                  f'stroke="url(#rim)" stroke-width="1.2"/>')
-    if not dark:   # 亮色下再补一道内侧的白色高光
-        shapes.append(f'<path d="M{rx} 2H{W - rx}" stroke="#fff" stroke-opacity=".9" stroke-width="1.4" stroke-linecap="round"/>')
     return "".join(defs), "".join(css), "".join(shapes)
 
 
@@ -167,11 +172,11 @@ def hero(t: dict) -> str:
     def sx(sec: float) -> float:
         return X0 + sec * PPS
 
-    defs, css, o_glass = glass(t, W, H, 30, (
+    defs, css, o_glass = glass(t, W, H, 84, 56, (
         (t["gold"], 250, 90, 360, 80, 40, 23),
         (t["halcyon"], 1010, 60, 320, -90, 50, 29),
         (t["protools"], 640, 440, 340, 110, -40, 26),
-    ), t["gold"])
+    ))
     o = [o_glass]
 
     css += (".ph{animation:ph 10s linear infinite}"
@@ -263,7 +268,7 @@ def hero(t: dict) -> str:
              f'<path d="M{f(X0 - 5.5)} 246h11v6l-5.5 6.5l-5.5 -6.5z" fill="{t["gold"]}"/></g>')
 
     return wrap(W, H, "Serein Zhang — 一只影视人，也写工具。",
-                "一块半透明的玻璃面板，下面有缓慢漂移的环境光。面板上是一条剪辑时间线：画面轨、声音轨，"
+                "一块没有描边、四周淡入页面的玻璃面板，下面有缓慢漂移的环境光。面板上是一条剪辑时间线：画面轨、声音轨，"
                 "以及第三条轨道上的三个片段 Halcyon、ProTools-MCP、think3。播放头循环扫过十秒，"
                 "时间码从 01:00:00:00 开始计数。图形仅为示意。",
                 defs, css, "".join(o))
@@ -274,10 +279,10 @@ def hero(t: dict) -> str:
 def card(t: dict, key: str, index: str, tag: str, name: str, sub: str, motif) -> str:
     W, H = 1200, 200
     color = t[key]
-    defs, css, o_glass = glass(t, W, H, 26, (
+    defs, css, o_glass = glass(t, W, H, 72, 44, (
         (color, 960, 90, 300, -70, 26, 21),
         (color, 120, 260, 240, 90, -30, 27),
-    ), color)
+    ))
     m_css, m_body = motif(t, color)
     body = "".join([
         o_glass,
@@ -293,13 +298,13 @@ def card(t: dict, key: str, index: str, tag: str, name: str, sub: str, motif) ->
 
 def motif_halcyon(t: dict, color: str) -> tuple[str, str]:
     """折扇（Halcyon 图标）外加一圈会起伏的转速表。"""
-    cx, cy, a0, a1 = 968.0, 176.0, -156.0, -24.0
-    n, gap, r = 5, 3.4, 140.0
+    cx, cy, a0, a1 = 968.0, 170.0, -156.0, -24.0
+    n, gap, r = 5, 3.4, 134.0
     span = (a1 - a0 - gap * (n - 1)) / n
     o = [f'<g fill="{t["ink"]}">']
     for i in range(n):
         s = a0 + i * (span + gap)
-        o.append(f'<path d="{sector(cx, cy, 24, 122, s, s + span)}"/>')
+        o.append(f'<path d="{sector(cx, cy, 24, 117, s, s + span)}"/>')
     o.append(f'<circle cx="{f(cx)}" cy="{f(cy)}" r="8.5"/></g>')
     # 转速表：指示弧在 lo 和 hi 两个角度之间来回，末端圆点跟着转。
     lo, hi = -100.0, -52.0
